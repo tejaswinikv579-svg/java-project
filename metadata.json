@@ -1,0 +1,6 @@
+{
+  "name": "Hidden in Plain Sight",
+  "description": "Hide secret text messages inside PNG images using LSB steganography and AES-256-GCM encryption directly in your browser.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
