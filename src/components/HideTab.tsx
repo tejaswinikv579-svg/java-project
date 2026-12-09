@@ -27,6 +27,7 @@ export interface HideOutputPayload {
 }
 
 interface HideTabProps {
+  greetingName?: string;
   onToast: (type: 'success' | 'error', message: string) => void;
   onLogActivity: (action: 'hide', summary: string, status: 'success' | 'error') => void;
   onOutputChange: (output: HideOutputPayload | null) => void;
@@ -60,7 +61,13 @@ function evaluatePasswordStrength(pw: string): PasswordStrength {
   return { score: 4, label: 'Strong', barClass: 'bg-[#22c55e]', textClass: 'text-[#22c55e]' };
 }
 
-export function HideTab({ onToast, onLogActivity, onOutputChange, submitSignal }: HideTabProps) {
+export function HideTab({
+  greetingName,
+  onToast,
+  onLogActivity,
+  onOutputChange,
+  submitSignal,
+}: HideTabProps) {
   const messageId = useId();
   const passwordId = useId();
   const confirmPasswordId = useId();
@@ -225,7 +232,18 @@ export function HideTab({ onToast, onLogActivity, onOutputChange, submitSignal }
   }, [submitSignal, canSubmit, handleHide]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+    <div className="space-y-6">
+      {greetingName && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3867d6]/25 pb-4">
+          <h2 className="text-lg sm:text-xl font-semibold text-white">
+            Hello, <span className="text-[#22d3ee]">{greetingName}</span>
+          </h2>
+          <p className="text-xs text-[#8fa0c4]">
+            Choose a cover image and encrypt or embed your message below.
+          </p>
+        </div>
+      )}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
       {/* LEFT COLUMN: Preview + Dashed Drop Zone */}
       <div className="lg:col-span-5 space-y-3">
         <ImageDropzone
@@ -483,6 +501,7 @@ export function HideTab({ onToast, onLogActivity, onOutputChange, submitSignal }
           </span>
         </div>
       </div>
+    </div>
     </div>
   );
 }

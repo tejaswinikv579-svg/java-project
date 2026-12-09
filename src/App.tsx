@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityLog } from './components/ActivityLog';
 import { AnalyseTab } from './components/AnalyseTab';
+import { AuthPages } from './components/AuthPages';
 import { HeroShieldGraphic } from './components/HeroShieldGraphic';
 import { HideTab, type HideOutputPayload } from './components/HideTab';
 import { HowItWorksTab } from './components/HowItWorksTab';
 import {
+  AlertTriangleIcon,
+  ChevronDownIcon,
   CloseIcon,
   EyeSlashIcon,
   HouseIcon,
   InfoCircleIcon,
+  LogOutIcon,
   MagnifierIcon,
   MenuIcon,
   ShieldLockLogo,
   ShieldOutlineIcon,
+  SpinnerIcon,
 } from './components/Icons';
 import { RevealTab } from './components/RevealTab';
 import { SuccessStrip } from './components/SuccessStrip';
 import { ToastContainer, type ToastMessage } from './components/ToastContainer';
+import { AuthProvider, useAuth, type AuthUser } from './contexts/AuthContext';
 import {
   clearRecentActivity,
   loadRecentActivity,
@@ -37,27 +43,29 @@ const WORKSPACE_TABS: { id: TabId; label: string }[] = [
   { id: 'how-it-works', label: 'How It Works' },
 ];
 
-export default function App() {
+interface AuthenticatedWorkspaceProps {
+  user: AuthUser;
+  isDemoMode: boolean;
+  onLogout: () => Promise<void>;
+}
+
+function AuthenticatedWorkspace({
+  user,
+  isDemoMode,
+  onLogout,
+}: AuthenticatedWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<TabId>('hide');
   const [activeNav, setActiveNav] = useState<NavId>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const [submitSignals, setSubmitSignals] = useState({ hide: 0, reveal: 0, analyse: 0 });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [activities, setActivities] = useState<ActivityEntry[]>(() => loadRecentActivity());
   const [hideOutput, setHideOutput] = useState<HideOutputPayload | null>(null);
-  const selfTestRanRef = useRef(false);
   const workspaceRef = useRef<HTMLElement>(null);
-
-  // Run browser console self-test suite once on startup
-  useEffect(() => {
-    if (selfTestRanRef.current) return;
-    selfTestRanRef.current = true;
-    const timer = window.setTimeout(() => {
-      void runStegoSelfTests();
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -94,12 +102,25 @@ export default function App() {
     setActivities([]);
   };
 
-  // Global keyboard shortcuts: Ctrl+Enter submits active tab, Esc dismisses toasts / closes mobile menu
+  // Close user menu on outside click
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [userMenuOpen]);
+
+  // Global keyboard shortcuts: Ctrl+Enter submits active tab, Esc dismisses toasts / closes menus
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setToasts((prev) => (prev.length > 0 ? [] : prev));
         setMobileMenuOpen(false);
+        setUserMenuOpen(false);
         return;
       }
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
@@ -115,6 +136,15 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTab]);
+
+  const handleLogoutClick = async () => {
+    setLoggingOut(true);
+    setUserMenuOpen(false);
+    setMobileMenuOpen(false);
+    setHideOutput(null);
+    setToasts([]);
+    await onLogout();
+  };
 
   const handleNavClick = (nav: NavId) => {
     setActiveNav(nav);
@@ -175,6 +205,8 @@ export default function App() {
     { id: 'about', label: 'About', icon: <InfoCircleIcon className="w-4 h-4" /> },
   ];
 
+  const userInitial = (user.displayName.trim().charAt(0) || user.email.charAt(0) || 'P').toUpperCase();
+
   return (
     <div className="relative min-h-screen flex flex-col overflow-x-hidden text-[#e8eefc]">
       {/* Faint scattered pixel squares near top-right */}
@@ -206,9 +238,9 @@ export default function App() {
 
       {/* Full-width Top Navigation Bar */}
       <header className="sticky top-0 z-40 w-full border-b border-[#3867d6]/25 bg-[#060b1f]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           {/* Left: Shield logo + PIXEL VAULT wordmark + thin vertical divider + centre-left nav links */}
-          <div className="flex items-center gap-5 min-w-0">
+          <div className="flex items-center gap-4 lg:gap-5 min-w-0">
             <a
               href="#top"
               onClick={(e) => {
@@ -218,7 +250,7 @@ export default function App() {
               className="flex items-center gap-2.5 shrink-0 whitespace-nowrap"
             >
               <ShieldLockLogo className="w-8 h-8 shrink-0" />
-              <span className="text-lg font-extrabold tracking-wide uppercase">
+              <span className="text-base sm:text-lg font-extrabold tracking-wide uppercase">
                 <span className="text-white">PIXEL </span>
                 <span className="bg-gradient-to-r from-[#22d3ee] to-[#4f6df5] bg-clip-text text-transparent">
                   VAULT
@@ -231,7 +263,7 @@ export default function App() {
               className="hidden md:inline-block h-5 w-px bg-[#3867d6]/35 shrink-0"
             />
 
-            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-5">
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-4 lg:gap-5">
               {navItems.map((item) => {
                 const isActive = activeNav === item.id;
                 return (
@@ -257,11 +289,68 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Far right: Local & Secure pill badge + mobile menu toggle */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#22c55e]/35 bg-[#22c55e]/10 px-3 py-1 text-xs font-medium text-[#22c55e] whitespace-nowrap shrink-0">
+          {/* Far right: Local & Secure pill badge + User Menu + mobile menu toggle */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#22c55e]/35 bg-[#22c55e]/10 px-3 py-1 text-xs font-medium text-[#22c55e] whitespace-nowrap shrink-0">
               <span className="h-2 w-2 rounded-full bg-[#22c55e] shadow-[0_0_8px_#22c55e]" aria-hidden="true" />
               <span>Local &amp; Secure</span>
+            </div>
+
+            {/* User Menu */}
+            <div ref={userMenuRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={userMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Account menu"
+                onClick={() => setUserMenuOpen((open) => !open)}
+                className="inline-flex items-center gap-2 rounded-full border border-[#3867d6]/40 bg-[#0f1a38]/90 py-1 pl-1.5 pr-2.5 text-xs font-medium text-[#e8eefc] hover:border-[#22d3ee]/60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <span className="pv-primary-gradient flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white shrink-0">
+                  {userInitial}
+                </span>
+                <span className="hidden lg:inline max-w-[120px] truncate">
+                  {user.displayName}
+                </span>
+                <ChevronDownIcon
+                  className={`w-3.5 h-3.5 text-[#8fa0c4] transition-transform duration-150 ${
+                    userMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {userMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="User account details"
+                  className="absolute right-0 mt-2 w-64 rounded-2xl border border-[#5c72d7]/40 bg-[#0f1a38]/95 p-3 shadow-[0_18px_40px_rgba(3,7,22,0.85)] backdrop-blur-md z-50"
+                >
+                  <div className="flex items-center gap-3 border-b border-[#3867d6]/25 pb-3">
+                    <span className="pv-primary-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white">
+                      {userInitial}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-white">
+                        {user.displayName}
+                      </p>
+                      <p className="truncate text-xs text-[#8fa0c4]">{user.email}</p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={loggingOut}
+                      onClick={() => void handleLogoutClick()}
+                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/15 hover:text-red-200 transition-colors"
+                    >
+                      <LogOutIcon className="w-4 h-4 shrink-0" />
+                      <span>{loggingOut ? 'Logging out...' : 'Log out'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <button
@@ -280,7 +369,7 @@ export default function App() {
         {mobileMenuOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="md:hidden border-t border-[#3867d6]/25 bg-[#080f29]/95 px-4 py-3 space-y-1"
+            className="md:hidden border-t border-[#3867d6]/25 bg-[#080f29]/95 px-4 py-3 space-y-1.5"
           >
             {navItems.map((item) => {
               const isActive = activeNav === item.id;
@@ -300,12 +389,40 @@ export default function App() {
                 </button>
               );
             })}
+
+            <div className="pt-2 mt-2 border-t border-[#3867d6]/25 flex items-center justify-between gap-2 px-1">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">{user.displayName}</p>
+                <p className="truncate text-[11px] text-[#8fa0c4]">{user.email}</p>
+              </div>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => void handleLogoutClick()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 shrink-0"
+              >
+                <LogOutIcon className="w-3.5 h-3.5" />
+                <span>Log out</span>
+              </button>
+            </div>
           </nav>
         )}
       </header>
 
       {/* Main Content Container */}
-      <div className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 lg:px-8 pt-8 pb-12 space-y-8">
+      <div className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 space-y-8">
+        {isDemoMode && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-xl border border-amber-400/45 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200"
+          >
+            <AlertTriangleIcon className="w-4 h-4 shrink-0 text-amber-300" />
+            <span>
+              <strong className="font-semibold text-amber-100">Demo login, not secure</strong> — Signed in locally using browser storage (name and email only).
+            </span>
+          </div>
+        )}
+
         {/* Hero Section */}
         <section className="flex flex-col md:flex-row items-center justify-between gap-8 py-2 sm:py-4">
           <div className="max-w-2xl space-y-3 text-center md:text-left">
@@ -370,6 +487,7 @@ export default function App() {
               hidden={activeTab !== 'hide'}
             >
               <HideTab
+                greetingName={user.firstName}
                 onToast={addToast}
                 onLogActivity={logActivity}
                 onOutputChange={setHideOutput}
@@ -458,5 +576,53 @@ export default function App() {
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
+  );
+}
+
+function PixelVaultGate() {
+  const { user, authReady, isDemoMode, holdAuthEntrance, logout } = useAuth();
+  const selfTestRanRef = useRef(false);
+
+  // Run browser console self-test suite once on startup
+  useEffect(() => {
+    if (selfTestRanRef.current) return;
+    selfTestRanRef.current = true;
+    const timer = window.setTimeout(() => {
+      void runStegoSelfTests();
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-[#e8eefc]">
+        <ShieldLockLogo className="w-12 h-12" />
+        <div className="flex items-center gap-2.5 text-sm text-[#8fa0c4]">
+          <SpinnerIcon className="w-4 h-4 text-[#22d3ee]" />
+          <span>Checking session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || holdAuthEntrance) {
+    return <AuthPages />;
+  }
+
+  return (
+    <AuthenticatedWorkspace
+      key={user.uid}
+      user={user}
+      isDemoMode={isDemoMode}
+      onLogout={logout}
+    />
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <PixelVaultGate />
+    </AuthProvider>
   );
 }
